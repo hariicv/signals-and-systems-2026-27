@@ -1,0 +1,58 @@
+{
+  "id": "week01",
+  "title": "Week 1 – Signals, Systems & LTI Basics",
+  "timeLimitMinutes": 10,
+  "shuffleQuestions": true,
+  "shuffleOptions": true,
+  "showAnswersAtEnd": true,
+  "questions": [
+    {
+      "q": "The signal \\(x(t) = \\cos(4\\pi t) + \\sin(6\\pi t)\\) is periodic with fundamental period:",
+      "options": ["\\(0.5\\) s", "\\(1\\) s", "\\(1/3\\) s", "Not periodic"],
+      "answer": 1,
+      "explain": "Periods are 1/2 s and 1/3 s. Their LCM is 1 s."
+    },
+    {
+      "q": "The system \\(y(t) = t\\,x(t)\\) is:",
+      "options": ["Linear and time-invariant", "Linear and time-varying", "Nonlinear and time-invariant", "Nonlinear and time-varying"],
+      "answer": 1,
+      "explain": "Scaling/superposition hold (linear), but the multiplier t changes with time, so a shifted input does not give a shifted output."
+    },
+    {
+      "q": "For an LTI system with impulse response \\(h(t)\\), the output for input \\(x(t)\\) is:",
+      "options": ["\\(x(t)\\,h(t)\\)", "\\(x(t) * h(t)\\)", "\\(x(t) + h(t)\\)", "\\(\\dfrac{d}{dt}[x(t)h(t)]\\)"],
+      "answer": 1,
+      "explain": "An LTI system is completely characterised by its impulse response; output = convolution \\(x * h\\)."
+    },
+    {
+      "q": "\\(\\delta(t) * x(t-2)\\) equals:",
+      "options": ["\\(\\delta(t-2)\\)", "\\(x(t)\\)", "\\(x(t-2)\\)", "\\(x(2)\\)"],
+      "answer": 2,
+      "explain": "The impulse is the identity element of convolution."
+    },
+    {
+      "q": "A discrete-time LTI system is BIBO stable if and only if:",
+      "options": ["\\(h[n] = 0\\) for \\(n<0\\)", "\\(\\sum_n |h[n]| < \\infty\\)", "\\(|h[n]| < 1\\) for all \\(n\\)", "\\(h[0] = 1\\)"],
+      "answer": 1,
+      "explain": "Absolute summability of the impulse response is necessary and sufficient. (h[n]=0 for n<0 is causality.)"
+    },
+    {
+      "q": "The energy of \\(x(t) = e^{-2t}u(t)\\) is:",
+      "options": ["\\(1/2\\)", "\\(1/4\\)", "\\(1\\)", "Infinite"],
+      "answer": 1,
+      "explain": "\\(E = \\int_0^\\infty e^{-4t}dt = 1/4\\)."
+    },
+    {
+      "q": "Convolving two rectangular pulses of equal width \\(T\\) gives a:",
+      "options": ["Rectangle of width \\(T\\)", "Rectangle of width \\(2T\\)", "Triangle of width \\(2T\\)", "Sinc function"],
+      "answer": 2,
+      "explain": "The overlap area grows linearly then shrinks linearly — a triangle spanning 2T."
+    },
+    {
+      "q": "The system \\(y[n] = x[n+1]\\) is:",
+      "options": ["Causal", "Non-causal", "Unstable", "Nonlinear"],
+      "answer": 1,
+      "explain": "The output depends on a future input sample."
+    }
+  ]
+}

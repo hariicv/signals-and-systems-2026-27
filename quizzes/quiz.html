@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz – Signals and Systems</title>
+<script src="config.js"></script>
+<script>
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']] }, svg: { fontCache: 'global' },
+    startup: { pageReady: () => MathJax.startup.defaultPageReady().then(() => MathJax.typesetPromise()) } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+<style>
+  :root { --bg:#f6f7fb; --card:#fff; --ink:#1d2433; --muted:#667085; --accent:#2f5bea; --ok:#12805c; --bad:#c0392b; --line:#e3e6ee; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151c; --card:#1b2029; --ink:#e8ebf2; --muted:#98a2b3; --accent:#6d8dff; --ok:#3ccf91; --bad:#ff6b5e; --line:#2a303c; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:640px; margin:0 auto; padding:16px; min-height:100vh; display:flex; flex-direction:column; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; }
+  header h1 { font-size:1rem; margin:0; font-weight:600; }
+  .timer { font-variant-numeric:tabular-nums; font-weight:700; padding:4px 10px; border-radius:999px; background:var(--card); border:1px solid var(--line); }
+  .timer.low { color:var(--bad); border-color:var(--bad); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; }
+  .progress { height:6px; background:var(--line); border-radius:3px; margin-bottom:14px; overflow:hidden; }
+  .progress > div { height:100%; background:var(--accent); width:0; transition:width .2s; }
+  .qnum { color:var(--muted); font-size:.85rem; margin-bottom:6px; }
+  .qtext { font-size:1.1rem; line-height:1.5; margin-bottom:16px; overflow-x:auto; }
+  .opt { display:block; width:100%; text-align:left; font:inherit; color:inherit; background:transparent;
+         border:2px solid var(--line); border-radius:12px; padding:14px; margin-bottom:10px; cursor:pointer; min-height:52px; overflow-x:auto; }
+  .opt.sel { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 10%, transparent); }
+  .opt.right { border-color:var(--ok); }
+  .opt.wrong { border-color:var(--bad); }
+  .nav { display:flex; gap:10px; margin-top:8px; }
+  button.btn { flex:1; font:inherit; font-weight:600; padding:14px; border-radius:12px; border:none; cursor:pointer; background:var(--accent); color:#fff; }
+  button.btn.sec { background:transparent; color:var(--ink); border:2px solid var(--line); }
+  button.btn:disabled { opacity:.4; cursor:default; }
+  label { display:block; font-size:.9rem; color:var(--muted); margin:12px 0 4px; }
+  input { width:100%; font:inherit; padding:12px; border-radius:10px; border:2px solid var(--line); background:transparent; color:inherit; }
+  .score { font-size:2.4rem; font-weight:800; text-align:center; margin:8px 0; }
+  .muted { color:var(--muted); }
+  .review { margin-top:16px; }
+  .review .item { border-top:1px solid var(--line); padding:14px 0; }
+  .tag { font-weight:700; }
+  .tag.ok { color:var(--ok); } .tag.bad { color:var(--bad); }
+  .msg { margin-top:10px; font-size:.9rem; }
+  .dots { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 0; }
+  .dot { width:30px; height:30px; border-radius:8px; border:1px solid var(--line); font-size:.8rem; display:flex; align-items:center; justify-content:center; cursor:pointer; background:transparent; color:inherit; }
+  .dot.done { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .dot.cur { outline:2px solid var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1 id="title">Loading…</h1><span class="timer" id="timer" hidden></span></header>
+  <main id="app"></main>
+</div>
+
+<script>
+(() => {
+  const app = document.getElementById('app');
+  const params = new URLSearchParams(location.search);
+  const quizId = (params.get('q') || '').replace(/[^\w-]/g, '');
+  let quiz, order = [], answers = [], cur = 0, student = {}, endAt = null, tick = null, submitted = false;
+
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const typeset = () => window.MathJax && MathJax.typesetPromise && MathJax.typesetPromise([app]).catch(() => {});
+
+  if (!quizId) { app.innerHTML = '<div class="card">No quiz selected. <a href="index.html">See all quizzes</a>.</div>'; document.getElementById('title').textContent = QUIZ_CONFIG.COURSE_NAME; return; }
+
+  fetch(quizId + '.json', { cache: 'no-store' })
+    .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+    .then(q => { quiz = q; document.title = q.title; document.getElementById('title').textContent = q.title; startScreen(); })
+    .catch(() => { app.innerHTML = '<div class="card">Could not load quiz “' + esc(quizId) + '”. Check the link.</div>'; });
+
+  function startScreen() {
+    const n = quiz.questions.length, t = quiz.timeLimitMinutes;
+    app.innerHTML = `<div class="card">
+      <p><b>${n}</b> questions${t ? ` · <b>${t}</b> minutes` : ''}</p>
+      <label for="nm">Name</label><input id="nm" autocomplete="name">
+      <label for="roll">Roll number</label><input id="roll" autocomplete="off">
+      <div class="nav" style="margin-top:18px"><button class="btn" id="go">Start quiz</button></div>
+      <p class="msg muted">${QUIZ_CONFIG.SHEET_URL ? 'Your score will be sent to your instructor when you submit.' : 'Practice quiz — answers are shown at the end.'}</p>
+    </div>`;
+    document.getElementById('go').onclick = () => {
+      const nm = document.getElementById('nm').value.trim(), roll = document.getElementById('roll').value.trim();
+      if (!nm || !roll) { alert('Please enter your name and roll number.'); return; }
+      student = { name: nm, roll };
+      begin();
+    };
+  }
+
+  function begin() {
+    const idx = quiz.questions.map((_, i) => i);
+    order = (quiz.shuffleQuestions ? shuffle(idx) : idx).map(qi => {
+      const oi = quiz.questions[qi].options.map((_, i) => i);
+      return { qi, opts: quiz.shuffleOptions ? shuffle(oi) : oi };
+    });
+    answers = new Array(order.length).fill(null);
+    if (quiz.timeLimitMinutes) {
+      endAt = Date.now() + quiz.timeLimitMinutes * 60000;
+      const el = document.getElementById('timer'); el.hidden = false;
+      const upd = () => {
+        const s = Math.max(0, Math.round((endAt - Date.now()) / 1000));
+        el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+        el.classList.toggle('low', s <= 60);
+        if (s === 0) { clearInterval(tick); finish(true); }
+      };
+      upd(); tick = setInterval(upd, 1000);
+    }
+    window.addEventListener('beforeunload', warn);
+    show();
+  }
+  function warn(e) { if (!submitted) { e.preventDefault(); e.returnValue = ''; } }
+
+  function show() {
+    const o = order[cur], q = quiz.questions[o.qi], n = order.length;
+    app.innerHTML = `<div class="card">
+      <div class="progress"><div style="width:${(answers.filter(a => a !== null).length / n) * 100}%"></div></div>
+      <div class="qnum">Question ${cur + 1} of ${n}</div>
+      <div class="qtext">${q.q}</div>
+      ${o.opts.map((oi, k) => `<button class="opt ${answers[cur] === oi ? 'sel' : ''}" data-oi="${oi}">${String.fromCharCode(65 + k)}. ${q.options[oi]}</button>`).join('')}
+      <div class="nav">
+        <button class="btn sec" id="prev" ${cur === 0 ? 'disabled' : ''}>Back</button>
+        ${cur < n - 1 ? '<button class="btn" id="next">Next</button>' : '<button class="btn" id="sub">Submit</button>'}
+      </div>
+      <div class="dots">${order.map((_, i) => `<button class="dot ${answers[i] !== null ? 'done' : ''} ${i === cur ? 'cur' : ''}" data-i="${i}">${i + 1}</button>`).join('')}</div>
+    </div>`;
+    app.querySelectorAll('.opt').forEach(b => b.onclick = () => { answers[cur] = +b.dataset.oi; show(); });
+    app.querySelectorAll('.dot').forEach(b => b.onclick = () => { cur = +b.dataset.i; show(); });
+    document.getElementById('prev').onclick = () => { cur--; show(); };
+    const nx = document.getElementById('next'); if (nx) nx.onclick = () => { cur++; show(); };
+    const sb = document.getElementById('sub'); if (sb) sb.onclick = () => {
+      const left = answers.filter(a => a === null).length;
+      if (left && !confirm(left + ' question(s) unanswered. Submit anyway?')) return;
+      finish(false);
+    };
+    typeset();
+  }
+
+  function finish(timeUp) {
+    if (submitted) return;
+    submitted = true; clearInterval(tick); document.getElementById('timer').hidden = true;
+    window.removeEventListener('beforeunload', warn);
+    const n = order.length;
+    let score = 0;
+    const detail = order.map((o, i) => { const ok = answers[i] === quiz.questions[o.qi].answer; if (ok) score++; return ok; });
+    const pct = Math.round(score / n * 100);
+
+    let html = `<div class="card">
+      ${timeUp ? '<p class="tag bad">Time is up — your answers were submitted.</p>' : ''}
+      <div class="muted" style="text-align:center">${esc(student.name)} · ${esc(student.roll)}</div>
+      <div class="score">${score} / ${n}</div>
+      <div class="muted" style="text-align:center">${pct}%</div>
+      <p class="msg" id="sendmsg"></p>`;
+    if (quiz.showAnswersAtEnd !== false) {
+      html += '<div class="review">' + order.map((o, i) => {
+        const q = quiz.questions[o.qi], a = answers[i];
+        return `<div class="item"><div class="qnum">Q${i + 1} <span class="tag ${detail[i] ? 'ok' : 'bad'}">${detail[i] ? '✓ Correct' : '✗ Incorrect'}</span></div>
+          <div>${q.q}</div>
+          <div class="msg">Your answer: ${a === null ? '<i>none</i>' : q.options[a]}</div>
+          ${detail[i] ? '' : `<div class="msg">Correct: ${q.options[q.answer]}</div>`}
+          ${q.explain ? `<div class="msg muted">${q.explain}</div>` : ''}</div>`;
+      }).join('') + '</div>';
+    }
+    html += '</div>';
+    app.innerHTML = html;
+    typeset();
+    sendScore(score, n, pct);
+  }
+
+  function sendScore(score, total, pct) {
+    const msg = document.getElementById('sendmsg');
+    if (!QUIZ_CONFIG.SHEET_URL) return;
+    msg.textContent = 'Sending your score…';
+    const payload = {
+      quiz: quiz.id || quizId, name: student.name, roll: student.roll,
+      score, total, percent: pct,
+      answers: order.map((o, i) => `Q${o.qi + 1}:${answers[i] === null ? '-' : String.fromCharCode(65 + answers[i])}`).join(' '),
+      userAgent: navigator.userAgent
+    };
+    fetch(QUIZ_CONFIG.SHEET_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(payload) })
+      .then(() => { msg.innerHTML = '<span class="tag ok">✓ Score sent to your instructor.</span>'; })
+      .catch(() => { msg.innerHTML = '<span class="tag bad">Could not send your score — show this screen to your instructor.</span>'; });
+  }
+})();
+</script>
+</body>
+</html>
