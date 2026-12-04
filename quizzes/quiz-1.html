@@ -35,15 +35,14 @@ input[type=text]:focus{outline:2px solid var(--pri);border-color:var(--pri)}
 .res .big{font-size:3rem;font-weight:800;color:var(--pri);line-height:1.1}
 .res.err .big{font-size:1.3rem;color:var(--bad)}
 .small{font-size:.9rem;color:var(--muted)}
-.vals{background:var(--soft);border-color:#e3c9ce;font-size:1.05rem}
-.vals b{color:var(--pri);font-size:1.2rem}
+.cnt{position:sticky;bottom:0;background:var(--bg);padding:8px 0;text-align:center;font-weight:700;color:var(--pri)}
 footer{text-align:center;color:var(--muted);font-size:.85rem;padding:20px}
 </style>
 </head>
 <body>
 <header><div class="wrap">
 <h1>Quiz 1: Elementary Signals</h1>
-<p>Signals &amp; Systems · 5 personalised questions · one attempt</p>
+<p>Signals &amp; Systems · 25 personalised questions · one attempt</p>
 <p class="credit">Created by Dr Hari C V, Department of AEI, Rajagiri School of Engineering &amp; Technology (Autonomous), Kochi, Kerala</p>
 </div></header>
 <main>
@@ -56,8 +55,8 @@ footer{text-align:center;color:var(--muted);font-size:.85rem;padding:20px}
 <label class="f" for="mb" style="margin-top:12px">Mobile number</label>
 <input type="text" id="mb" inputmode="numeric" autocomplete="tel" placeholder="10-digit mobile number" required>
 </div>
-<div class="card vals" id="vals" hidden></div>
 <div id="qs"></div>
+<div class="cnt" id="cnt"></div>
 <button class="btn" id="sub" type="submit" disabled>Submit</button>
 <div class="msg" id="msg"></div>
 <p class="small">Enter your mobile number to see your questions. Answer all questions to enable Submit. You can submit only once.</p>
@@ -68,45 +67,108 @@ footer{text-align:center;color:var(--muted);font-size:.85rem;padding:20px}
 <script>
 {
 /* ===== Google Apps Script web app URL ===== */
-const API_URL = "https://script.google.com/macros/s/AKfycbx0b6j8e3fB48OXFgbAZaFA1ywJgheCi32YmBCXsOqaB0RCgeiYznQKeCIueVF6UFcZ/exec";
-const QUIZ_ID = "quiz-1-v2";
+const API_URL = "https://script.google.com/macros/s/AKfycbw6LKDlTLwwRvvOb3GVH8WptElUlj4O-T4emelIblEkUIlP5jERYggr-_V9v4hUfV91/exec";
+const QUIZ_ID = "quiz-1-v3";
+
+/* ===== Shared question generator (identical in quiz page and marking script) ===== */
+function buildQuiz(m) {
+  var d = function (i) { return +m.charAt(i); };
+  var A = d(8), B = d(9), C = d(7), D = d(6), E = d(5), F = d(4);
+  var neg = function (v) { return String(v).replace('-', '−'); };
+  var sh = function (v, k) { return k === 0 ? v : v + ' − ' + k; };
+  var sp = function (v, k) { return k === 0 ? v : v + ' + ' + k; };
+  var cf = function (k) { return k === 1 ? '' : String(k); };
+  var O = function (k, t) { return { k: String(k), t: t === undefined ? neg(k) : t }; };
+  var M = function (s) { return '<span class="m">' + s + '</span>'; };
+  var sq = function (v, z) { return '<span class="sqi">{' + v.map(function (x, i) { return '<span class="e"><span>' + x + '</span><span class="a">' + (i === z ? '↑' : '&nbsp;') + '</span></span>'; }).join('<span>,</span>') + '}</span>'; };
+  var N = function (ans, extra, fmtT) {               // numeric answer with fallback distractors
+    var f = fmtT || function (v) { return neg(v); };
+    var c = (extra || []).slice();
+    for (var i = 1; i <= 8; i++) { c.push(ans + i); c.push(ans - i); }
+    return { ans: O(ans, f(ans)), cands: c.map(function (v) { return O(v, f(v)); }) };
+  };
+  var T = function (ansText, others) { return { ans: O(ansText, ansText), cands: others.map(function (t) { return O(t, t); }) }; };
+  var Q = function (q, o) { return { q: q, ans: o.ans, cands: o.cands }; };
+  var K = C + 1, K2 = B + 1, S = A + 1, S2 = B + 1, W = A + B + 1;
+  var tEq = function (v) { return 't = ' + neg(v); }, nEq = function (v) { return 'n = ' + neg(v); };
+
+  var w = 'u(' + sh('t', A) + ') − u(' + sh('t', B) + ')';
+  var Wt = function (k) {
+    if (k === 'zero') return O(k, 'w(t) = 0 for all t');
+    if (k.indexOf('t>') === 0) return O(k, 'w(t) = 1 for t &gt; ' + k.slice(2));
+    var ng = k.indexOf('neg:') === 0, p = k.replace('neg:', '').split('<t<');
+    return O(k, 'w(t) = ' + (ng ? '−1' : '1') + ' for ' + p[0] + ' &lt; t &lt; ' + p[1] + ', 0 elsewhere');
+  };
+  var q5;
+  if (A < B) q5 = { ans: Wt(A + '<t<' + B), cands: [Wt('neg:' + A + '<t<' + B), Wt('zero'), Wt('t>' + A), Wt('t>' + B)] };
+  else if (A > B) q5 = { ans: Wt('neg:' + B + '<t<' + A), cands: [Wt(B + '<t<' + A), Wt('zero'), Wt('t>' + A), Wt('t>' + B)] };
+  else q5 = { ans: Wt('zero'), cands: [Wt('t>' + A), Wt(A + '<t<' + (A + 1)), Wt('neg:' + A + '<t<' + (A + 1))] };
+
+  var P = function (n, v, ct) { return O(n + '|' + v, ct ? 'located at t = ' + neg(n) + ' with strength ' + v : 'non-zero only at n = ' + neg(n) + ', where its value is ' + v); };
+  var pairs = function (n, v, ct) { return { ans: P(n, v, ct), cands: [P(-n, v, ct), P(n, 1, ct), P(v, n, ct), P(n + 1, v, ct), P(0, v, ct), P(n, v + 1, ct), P(n + 2, v, ct)] }; };
+
+  var seq5 = [E, D, C, A, B], p = B % 4;
+  var c3 = C + 1, a3 = A + 1, b3 = B + 1;
+  var ds = function (c, s) { return cf(c) + 'δ[' + s + ']'; };
+  var sum3 = function (s1, s2, s3) { return ds(c3, s1) + ' + ' + ds(a3, s2) + ' + ' + ds(b3, s3); };
+
+  return [
+    // ---- Unit step ----
+    Q('The step ' + M('u(' + sh('t', A) + ')') + ' switches ON at', N(A, [-A, 0, A + 1, -A - 1], tEq)),
+    Q('The value of ' + M(cf(K) + 'u(' + sh('t', A) + ')') + ' at ' + M('t = ' + (A + B + 1)) + ' is', N(K, [0, 1, A, K + 1, A + B + 1])),
+    Q('The first non-zero sample of ' + M('u[' + sp('n', B) + ']') + ' is at', N(-B, [B, 0, -B - 1, 1], nEq)),
+    Q('The value of ' + M('u[' + sh('n', A) + ']') + ' at ' + M('n = ' + A) + ' is', { ans: O(1), cands: [O(0), O('h', '½'), O(-1), O(2), O(A + 2)] }),
+    Q('The signal ' + M('w(t) = ' + w) + ' is', q5),
+    Q('The number of non-zero samples in ' + M('u[' + sh('n', A) + '] − u[' + sh('n', W) + ']') + ' is', N(B + 1, [B, B + 2, W, A + B + 2])),
+    Q('The step ' + M('u(' + sp('t', A) + ')') + ' switches ON at', N(-A, [A, 0, -A - 1, 1], tEq)),
+    // ---- Unit ramp ----
+    Q('The value of ' + M('r(' + sh('t', A) + ')') + ' at ' + M('t = ' + (A + B)) + ' is', N(B, [A + B, A, 0, B + 1])),
+    Q('For ' + M('t &gt; 0') + ', the slope of ' + M(cf(K) + 'r(t)') + ' is', N(K, [0, 1, K + 1, 2 * K])),
+    Q('The value of ' + M('r[' + sp('n', A) + ']') + ' at ' + M('n = ' + B) + ' is', N(A + B, [B, A, B - A, 0])),
+    Q('The value of ' + M('r(−t)') + ' at ' + M('t = ' + neg(-C)) + ' is', N(C, [-C, 0, C + 1, 1])),
+    Q('The value of ' + M(cf(K) + 'r(' + sh('t', A) + ')') + ' at ' + M('t = ' + (A + 2)) + ' is', N(2 * K, [K, 2, K + 2, 0])),
+    // ---- Unit impulse ----
+    Q('The signal ' + M('x[n] = ' + cf(K2) + 'δ[' + sh('n', A) + ']') + ' is', pairs(A, K2, false)),
+    Q(M('δ[' + sp('n', C) + ']') + ' is non-zero at', N(-C, [C, 0, C + 1, -C - 1], nEq)),
+    Q('The value of ' + M('δ[' + sh('n', A) + ']') + ' at ' + M('n = ' + B) + ' is', { ans: O(A === B ? 1 : 0), cands: [O(A === B ? 0 : 1), O(A), O(B), O(-1), O(2), O(A + B + 2)] }),
+    Q('The impulse ' + M(cf(K) + 'δ(' + sh('t', B) + ')') + ' is', pairs(B, K, true)),
+    // ---- Relationships ----
+    Q(M('u[' + A + '] − u[' + neg(A - 1) + ']') + ' equals', { ans: O(A === 0 ? 1 : 0), cands: [O(A === 0 ? 0 : 1), O(-1), O(A), O(2), O(A + 2)] }),
+    Q(M('r[' + (A + 1) + '] − r[' + A + ']') + ' equals', N(1, [0, A, A + 1, 2 * A + 1])),
+    Q('The value of ' + M('u[n] − u[n − 1]') + ' at ' + M('n = ' + neg(-B)) + ' is', { ans: O(B === 0 ? 1 : 0), cands: [O(B === 0 ? 0 : 1), O(-1), O(B), O(2), O(B + 2)] }),
+    Q(M('δ[' + sh('n', A) + ']') + ' in terms of unit steps is', T('u[' + sh('n', A) + '] − u[' + sh('n', A + 1) + ']', [
+      'u[' + sh('n', A + 1) + '] − u[' + sh('n', A) + ']', 'u[' + sp('n', A) + '] − u[' + sp('n', A + 1) + ']',
+      'u[' + sh('n', A) + '] − u[' + sh('n', A + 2) + ']', 'u[n] − u[' + sh('n', A + 1) + ']', 'u[' + sh('n', A) + '] + u[' + sh('n', A + 1) + ']'])),
+    Q(M('r(' + sh('t', S) + ')') + ' is equal to', T('(' + sh('t', S) + ')·u(' + sh('t', S) + ')', [
+      't·u(' + sh('t', S) + ')', '(' + sh('t', S) + ')·u(t)', 't·u(t) − ' + S, '(' + sp('t', S) + ')·u(' + sp('t', S) + ')'])),
+    Q(M('r[' + sh('n', S2) + ']') + ' is equal to', T('(' + sh('n', S2) + ')·u[' + sh('n', S2) + ']', [
+      'n·u[' + sh('n', S2) + ']', '(' + sh('n', S2) + ')·u[n]', 'n·u[n] − ' + S2, '(' + sp('n', S2) + ')·u[' + sp('n', S2) + ']'])),
+    // ---- Sequences with arrow ----
+    Q('For ' + M('x[n] = ') + sq([D, C, A, B], 2) + ', the value of ' + M('x[−2]') + ' is', N(D, [C, A, B, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9])),
+    Q('For ' + M('x[n] = ') + sq(seq5, p === 0 ? -1 : p) + ', the value of ' + M('x[1]') + ' is', N(seq5[p + 1], seq5.concat([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]))),
+    Q(M('x[n] = ') + sq([c3, a3, b3], 1) + ' written as a weighted sum of impulses is', T(sum3('n + 1', 'n', 'n − 1'), [
+      sum3('n − 1', 'n', 'n + 1'), sum3('n', 'n − 1', 'n − 2'), sum3('n + 2', 'n + 1', 'n'), sum3('n + 1', 'n − 1', 'n'), sum3('n', 'n + 1', 'n − 1')]))
+  ];
+}
 
 const $=id=>document.getElementById(id);
-const nm=$('nm'),rg=$('rg'),mb=$('mb'),qs=$('qs'),sub=$('sub'),msg=$('msg'),vals=$('vals');
-const neg=v=>String(v).replace('-','−');
-const sh=(v,A)=>A===0?v:`${v} − ${A}`;
-const sq=(v,z)=>'<span class="sqi">{'+v.map((x,i)=>`<span class="e"><span>${x}</span><span class="a">${i===z?'↑':'&nbsp;'}</span></span>`).join('<span>,</span>')+'}</span>';
-const O=(k,t)=>({k:String(k),t:t===undefined?neg(k):t});
+const nm=$('nm'),rg=$('rg'),mb=$('mb'),qs=$('qs'),sub=$('sub'),msg=$('msg'),cnt=$('cnt');
 function rng(seed){let s=(seed%2147483646)+1;return()=>(s=s*16807%2147483647)/2147483647;}
-function mk(ans,cands,r){const out=[ans];for(const c of cands){if(out.length>=4)break;if(!out.some(o=>o.k===c.k))out.push(c);}
+function mk(x,r){const out=[x.ans];for(const c of x.cands){if(out.length>=4)break;if(!out.some(o=>o.k===c.k||o.t===c.t))out.push(c);}
   for(let i=out.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[out[i],out[j]]=[out[j],out[i]];}return out;}
 const mob=()=>{const d=mb.value.replace(/\D/g,'');return d.length>=10?d.slice(-10):null;};
 let Q=[],cur=null;
 function build(m){
-  const a=+m[6],b=+m[7],A=+m[8],B=+m[9],r=rng(+m.slice(-7));const D=[0,1,2,3,4,5,6,7,8,9].map(x=>O(x));
-  const K=B+1,kS=K===1?'':K;
-  const w=`u(${sh('t',A)}) − u(${sh('t',B)})`;
-  const W=(k)=>{if(k==='zero')return O(k,'w(t) = 0 for all t');if(k.startsWith('t>'))return O(k,`w(t) = 1 for t &gt; ${k.slice(2)}`);
-    const ng=k.startsWith('neg:'),[lo,hi]=k.replace('neg:','').split('<t<');return O(k,`w(t) = ${ng?'−1':'1'} for ${lo} &lt; t &lt; ${hi}, 0 elsewhere`);};
-  let q4;
-  if(A<B)q4=mk(W(`${A}<t<${B}`),[W(`neg:${A}<t<${B}`),W('zero'),W(`t>${A}`)],r);
-  else if(A>B)q4=mk(W(`neg:${B}<t<${A}`),[W(`${B}<t<${A}`),W('zero'),W(`t>${A}`)],r);
-  else q4=mk(W('zero'),[W(`t>${A}`),W(`${A}<t<${A+1}`),W(`neg:${A}<t<${A+1}`)],r);
-  const P=(n,v)=>O(`${n}|${v}`,`non-zero only at n = ${neg(n)}, where its value is ${v}`);
-  Q=[
-   {q:`The step <span class="m">u(${sh('t',A)})</span> switches ON at`,o:mk(O(A,`t = ${A}`),[O(-A,`t = ${neg(-A)}`),O(A+1,`t = ${A+1}`),O(0,'t = 0'),O(A+2,`t = ${A+2}`),O(-A-1,`t = ${neg(-A-1)}`)],r)},
-   {q:`The value of <span class="m">r(${sh('t',A)})</span> at <span class="m">t = ${A+B}</span> is`,o:mk(O(B),[O(A+B),O(A),O(0),O(B+1),O(B+2),O(B+3)],r)},
-   {q:`The signal <span class="m">x[n] = ${kS}δ[${sh('n',A)}]</span> is`,o:mk(P(A,K),[P(-A,K),P(A,1),P(K,A),P(A+1,K),P(0,K),P(A,K+1)],r)},
-   {q:`The signal <span class="m">w(t) = ${w}</span> is`,o:q4},
-   {q:`For <span class="m">x[n] = </span>${sq([a,b,A,B],2)}, the value of <span class="m">x[−2]</span> is`,o:mk(O(a),[O(b),O(A),O(B)].concat(D),r)}
-  ];
-  vals.hidden=false;vals.innerHTML=`Your mobile number ends in <b>${m.slice(-4)}</b>, so &nbsp; <b>A = ${A}</b> (second-last digit), &nbsp; <b>B = ${B}</b> (last digit).`;
-  qs.innerHTML=Q.map((x,i)=>`<div class="card"><div class="q"><span class="qn">${i+1}.</span>${x.q}</div>`+x.o.map((o,j)=>`<label class="opt"><input type="radio" name="q${i}" value="${o.k}"><span>${String.fromCharCode(65+j)}. ${o.t}</span></label>`).join('')+'</div>').join('');
+  const r=rng(+m.slice(-7));
+  Q=buildQuiz(m).map(x=>({q:x.q,o:mk(x,r)}));
+  qs.innerHTML=Q.map((x,i)=>`<div class="card"><div class="q"><span class="qn">${i+1}.</span>${x.q}</div>`+x.o.map((o,j)=>`<label class="opt"><input type="radio" name="q${i}" value="${o.k.replace(/"/g,'&quot;')}"><span>${String.fromCharCode(65+j)}. ${o.t}</span></label>`).join('')+'</div>').join('');
+  count();
 }
-const answers=()=>Q.map((_,i)=>{const c=document.querySelector(`input[name=q${i}]:checked`);return c?c.value:null;});
+const answers=()=>Q.map((_,i)=>{const c=document.querySelector(`input[name="q${i}"]:checked`);return c?c.value:null;});
+function count(){const n=answers().filter(a=>a!==null).length;cnt.textContent=Q.length?`Answered ${n} / ${Q.length}`:'';}
 const ready=()=>nm.value.trim()&&rg.value.trim()&&mob()&&Q.length&&answers().every(a=>a!==null);
-mb.addEventListener('input',()=>{const m=mob();if(m&&m!==cur){cur=m;build(m);}else if(!m){cur=null;Q=[];qs.innerHTML='';vals.hidden=true;}});
-$('quiz').addEventListener('input',()=>{sub.disabled=!ready();});
+mb.addEventListener('input',()=>{const m=mob();if(m&&m!==cur){cur=m;build(m);}else if(!m){cur=null;Q=[];qs.innerHTML='';count();}});
+$('quiz').addEventListener('input',()=>{count();sub.disabled=!ready();});
 function done(html,err){$('quiz').hidden=true;const r=$('res');r.hidden=false;r.className='card res'+(err?' err':'');r.innerHTML=html;window.scrollTo({top:0,behavior:'smooth'});}
 let prev=null;try{prev=localStorage.getItem(QUIZ_ID);}catch(e){}
 if(prev)done(`<div class="big">${prev}</div><p>You have already submitted this quiz on this device.</p>`);
